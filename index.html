@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Meal Plan and Grocery List</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one working column, three views (plan, list, setup). List rows read like a till receipt: name, dotted leader, price. */
+  --paper: #f3f5ef; --card: #ffffff; --ink: #1b2420; --muted: #5b6861; --line: #d6dcd2; --wash: #e6ede3;
+  --leaf: #27694a; --on-leaf: #ffffff; --tomato: #b93a28; --mustard: #8f6400;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", "Helvetica Neue", Arial, system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121814; --card: #1a221d; --ink: #e8eee8; --muted: #9eaca3; --line: #2f3b33; --wash: #222c25;
+    --leaf: #63c592; --on-leaf: #0c1a12; --tomato: #ff8b7a; --mustard: #e2b13a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121814; --card: #1a221d; --ink: #e8eee8; --muted: #9eaca3; --line: #2f3b33; --wash: #222c25;
+  --leaf: #63c592; --on-leaf: #0c1a12; --tomato: #ff8b7a; --mustard: #e2b13a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 17px; line-height: 1.4; -webkit-text-size-adjust: 100%; }
+.app { max-width: 760px; margin: 0 auto; padding: 20px 16px 56px; display: grid; gap: 16px; }
+.top { display: grid; gap: 12px; }
+h1 { font-family: var(--display); font-weight: 650; font-size: 1.75rem; line-height: 1.1; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 0.95rem; }
+.tabs { display: flex; gap: 4px; padding: 4px; background: var(--wash); border-radius: 12px; }
+.tabs a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; color: var(--ink); text-decoration: none; font-weight: 700; }
+.tabs a[aria-current="page"] { background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.count { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+.notice { margin: 0; padding: 10px 12px; background: var(--wash); border-inline-start: 4px solid var(--mustard); border-radius: 0 10px 10px 0; }
+.notice.bad { border-color: var(--tomato); }
+.view { display: grid; gap: 14px; }
+.weekbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.weekbar h2 { font-family: var(--display); font-weight: 650; font-size: 1.3rem; margin: 0; text-align: center; flex: 1; }
+.iconbtn { width: 44px; height: 44px; flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; font: inherit; font-size: 1.2rem; cursor: pointer; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.budget { display: grid; gap: 8px; }
+.budget-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.big { font-family: var(--display); font-weight: 650; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 0.9rem; }
+.over { color: var(--tomato); }
+.meter { height: 10px; background: var(--wash); border-radius: 5px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--leaf); border-radius: 5px; }
+.meter.over i { background: var(--tomato); }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { min-height: 44px; padding: 10px 16px; border: 1px solid var(--leaf); background: var(--leaf); color: var(--on-leaf); border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.btn.ghost { background: var(--card); color: var(--ink); border-color: var(--line); }
+.btn.slim { min-height: 36px; padding: 6px 12px; font-size: 0.9rem; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.days { display: grid; gap: 10px; }
+.day { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 2px 12px; }
+.dow { font-family: var(--display); font-weight: 650; font-size: 1.1rem; color: var(--leaf); padding-top: 1px; }
+.dow small { display: block; font-family: var(--body); font-weight: 400; font-size: 0.8rem; color: var(--muted); }
+.dname { font-weight: 700; font-size: 1.1rem; overflow-wrap: anywhere; }
+.dnote { color: var(--muted); overflow-wrap: anywhere; }
+.dmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: 0.9rem; color: var(--muted); }
+.dacts { display: flex; gap: 8px; margin-top: 10px; }
+.tag { padding: 2px 9px; border-radius: 999px; background: var(--wash); color: var(--ink); font-size: 0.82rem; }
+.day.empty .dname { color: var(--muted); font-weight: 400; }
+.edit-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.edit-row input { flex: 1 1 180px; }
+h3 { font-family: var(--display); font-weight: 650; font-size: 1.05rem; margin: 0; }
+.plain { margin: 6px 0 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.sect { display: grid; gap: 0; }
+.sect-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+.item { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 0 8px; align-items: start; padding: 10px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
+.item input[type="checkbox"] { width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--leaf); }
+.row1 { display: flex; align-items: baseline; gap: 8px; }
+.iname { overflow-wrap: anywhere; }
+.dots { flex: 1; min-width: 12px; border-bottom: 2px dotted var(--line); transform: translateY(-4px); }
+.price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row2 { color: var(--muted); font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; }
+.item.done .iname, .item.done .price { text-decoration: line-through; color: var(--muted); }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--tomato); font: inherit; font-size: 0.9rem; text-decoration: underline; cursor: pointer; }
+.total-row { display: flex; align-items: baseline; gap: 8px; padding-top: 10px; font-weight: 700; }
+form.grid, .grid { display: grid; gap: 12px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+label.field { display: grid; gap: 4px; font-weight: 700; font-size: 0.95rem; }
+label.field span.hint { font-weight: 400; color: var(--muted); font-size: 0.88rem; }
+input[type="text"], input[type="number"], select, textarea { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; }
+textarea { min-height: 84px; resize: vertical; }
+.addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.addrow2 { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 8px; }
+.hist { display: grid; gap: 0; margin: 6px 0 0; padding: 0; list-style: none; }
+.hist li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.hist button { border: 0; background: none; padding: 0; color: var(--leaf); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; text-align: start; }
+.copybox { width: 100%; min-height: 160px; }
+.recipe { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.tabs a { white-space: nowrap; }
+.recipe > div:first-child { flex: 1; min-width: 0; }
+.recipe .racts { display: flex; gap: 12px; flex: none; }
+.linkbtn.calm { color: var(--leaf); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+@media (max-width: 420px) { .tabs a { font-size: 0.92rem; } }
+.status { display: flex; align-items: center; gap: 10px; }
+.pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--leaf); flex: none; }
+@media (prefers-reduced-motion: no-preference) { .pulse { animation: pulse 1.2s ease-in-out infinite; } }
+@keyframes pulse { 50% { opacity: 0.25; } }
+:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+@media (min-width: 620px) { .app { padding-top: 32px; } h1 { font-size: 2.1rem; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Meals and groceries</h1>
+      <p class="sub" id="household-line"></p>
+    </div>
+    <nav class="tabs" aria-label="Views">
+      <a href="#plan" id="tab-plan">Plan</a>
+      <a href="#list" id="tab-list">List <span class="count" id="tab-list-count"></span></a>
+      <a href="#recipes" id="tab-recipes">Recipes</a>
+      <a href="#setup" id="tab-setup">Setup</a>
+    </nav>
+  </header>
+  <p class="notice" id="notice" role="status" hidden></p>
+  <main>
+    <section class="view" id="view-plan" aria-labelledby="tab-plan"></section>
+    <section class="view" id="view-list" aria-labelledby="tab-list" hidden></section>
+    <section class="view" id="view-recipes" aria-labelledby="tab-recipes" hidden></section>
+    <section class="view" id="view-setup" aria-labelledby="tab-setup" hidden></section>
+  </main>
+</div>
+<script>
+(() => {
+'use strict';
+
+// ---------------------------------------------------------------- constants
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAY_LONG = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+const SECTIONS = ['Produce', 'Meat and seafood', 'Dairy and eggs', 'Bakery', 'Pantry', 'Frozen', 'Other'];
+const TAGS = ['quick', 'double batch', 'meatless', 'takeout swap', 'leftovers', 'slow cooker', 'holiday', 'your pick'];
+const DEFAULTS = { budget: 0, store: '', staples: 'salt, pepper, cooking oil, common spices, flour, sugar, rice' };
+const LOCAL_KEY = 'meal-plan-v1';
+// The family recipes as they stood on the Claude page: [name, ingredients]. A phone starts from these the first time it opens this page.
+const SEED = [["Chicken Pot Pie", "chicken breast, refrigerated pie crust, frozen mixed vegetables, onion, butter, flour, chicken broth, milk"], ["Fish and Chips", "cod fillets, russet potatoes, flour, baking powder, club soda, lemon, tartar sauce, frying oil"], ["Quesadilla", "flour tortillas, shredded Mexican blend cheese, chicken breast, salsa, sour cream"], ["Shrimp and Grits", "shrimp, stone-ground grits, sharp cheddar, bacon, butter, garlic, green onions, chicken broth, lemon"], ["Shrimp Ciabatta Rolls", "shrimp, ciabatta rolls, butter, garlic, mayonnaise, lemon, lettuce, tomato"], ["Mexican chicken and rice", "chicken thighs, long-grain rice, onion, garlic, diced tomatoes, chicken broth, taco seasoning, frozen corn, shredded Mexican blend cheese"], ["Teriyaki Chicken", "chicken thighs, soy sauce, brown sugar, honey, garlic, ginger, cornstarch, rice, broccoli"], ["Teriyaki Steak", "flank steak, soy sauce, brown sugar, honey, garlic, ginger, cornstarch, rice, broccoli"], ["Chicken Tikka Masala", "chicken thighs, plain yogurt, onion, garlic, ginger, garam masala, crushed tomatoes, heavy cream, basmati rice, naan"], ["Rice Chicken Beans", "chicken breast, rice, black beans, salsa, shredded Mexican blend cheese, lime, cumin"], ["Tacos", "ground beef, taco seasoning, taco shells, shredded Mexican blend cheese, lettuce, tomato, sour cream, salsa"], ["Chicken with wild rice", "chicken breast, wild rice blend, onion, carrots, celery, chicken broth, butter, thyme"], ["Chorizo sausage and rigatoni", "chorizo sausage, rigatoni, onion, garlic, crushed tomatoes, heavy cream, parmesan"], ["Schnitzel", "pork cutlets, flour, eggs, breadcrumbs, lemon, butter, frying oil"], ["Pizza Melts", "English muffins, pizza sauce, shredded mozzarella, pepperoni"], ["Chicken alfredo", "chicken breast, fettuccine, butter, heavy cream, parmesan, garlic, broccoli"], ["Chicken enchilada soup", "chicken breast, red enchilada sauce, black beans, frozen corn, onion, garlic, chicken broth, cream cheese, shredded Mexican blend cheese, tortilla chips"], ["Pot roast", "chuck roast, carrots, potatoes, onion, garlic, beef broth, tomato paste, Worcestershire sauce, thyme"], ["Italian chicken noodle soup", "chicken breast, ditalini pasta, onion, carrots, celery, garlic, diced tomatoes, chicken broth, Italian seasoning, spinach, parmesan"], ["Pepper steak stir fry", "flank steak, bell peppers, onion, garlic, ginger, soy sauce, beef broth, cornstarch, rice"], ["Sausage and white bean soup", "Italian sausage, cannellini beans, onion, carrots, celery, garlic, chicken broth, kale, parmesan"], ["Korean Beef", "ground beef, soy sauce, brown sugar, sesame oil, garlic, ginger, green onions, rice, sesame seeds"], ["Scallops and veggies", "sea scallops, butter, garlic, lemon, asparagus, zucchini, olive oil"], ["Korean pork lettuce wrap", "ground pork, butter lettuce, soy sauce, gochujang, brown sugar, sesame oil, garlic, ginger, rice, carrots, cucumber"]];
+
+// ---------------------------------------------------------------- small helpers
+const $ = (id) => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, String(v));
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
+  return el;
+}
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const fromIso = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
+const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const fmtShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const fmtLong = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+const weekLabel = (id) => { const a = fromIso(id), b = addDays(a, 6); return fmtShort.format(a) + ' to ' + (a.getMonth() === b.getMonth() ? b.getDate() : fmtShort.format(b)); };
+const usd = (n) => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd0 = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
+const clampNum = (v, lo, hi, dflt) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
+const str = (v, max) => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// ---------------------------------------------------------------- state
+const S = {
+  db: null, canWrite: null, readOnly: false, local: false, shareUrl: null,
+  load: 'loading',            // loading | slow | ready
+  settings: { ...DEFAULTS }, settingsSaved: false,
+  weeks: new Map(),           // week id (its Monday) -> saved week
+  weekId: iso(mondayOf(new Date())), picked: false,
+  view: 'plan', busy: null, editing: null, copyText: null,
+  ticks: new Map(),           // week id -> ticks made here that are not saved yet
+  sig: { plan: '', list: '', setup: '', recipes: '' }, deferred: false,
+  recipes: [],                // family recipe names the planner draws from
+  ing: {},                    // recipe name (normalised) -> its basic ingredients, as one line of text
+  editRecipe: null,
+};
+function cleanRecipes(list) {
+  const seen = new Set(), out = [];
+  for (const v of Array.isArray(list) ? list : []) {
+    const name = str(v, 80), key = norm(name);
+    if (!key || seen.has(key) || out.length >= 200) continue;
+    seen.add(key); out.push(name);
+  }
+  return out;
+}
+const canEdit = () => !S.readOnly;
+const typingIn = (root) => { const a = document.activeElement; return !!a && root.contains(a) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) && a.type !== 'checkbox'; };
+const blurActive = () => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); };
+let tickTimer = null;
+let noticeTimer = null;
+
+function notify(text, bad) {
+  const n = $('notice');
+  n.textContent = text; n.hidden = !text; n.className = 'notice' + (bad ? ' bad' : '');
+  clearTimeout(noticeTimer);
+  if (text && !bad) noticeTimer = setTimeout(() => { n.hidden = true; }, 6000);
+}
+const week = () => S.weeks.get(S.weekId) || null;
+function checkedOf(id) {
+  const w = S.weeks.get(id);
+  return { ...((w && w.checked) || {}), ...(S.ticks.get(id) || {}) };
+}
+const itemsTotal = (items) => (items || []).reduce((s, it) => s + (Number(it.price) || 0), 0);
+
+// ---------------------------------------------------------------- saving
+function persistLocal() {
+  try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ settings: S.settings, weeks: [...S.weeks], recipes: S.recipes, ingredients: S.ing })); } catch (e) { /* storage may be missing */ }
+}
+function loadLocal() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch (e) { raw = null; }
+  if (!raw || typeof raw !== 'object') {   // first visit on this phone: start from the family recipes
+    S.settings = { ...DEFAULTS };
+    S.recipes = cleanRecipes(SEED.map((x) => x[0]));
+    S.ing = {};
+    SEED.forEach(([name, text]) => { if (str(text, 300)) S.ing[norm(name)] = str(text, 300); });
+    persistLocal();
+    return;
+  }
+  if (raw.settings) S.settings = { ...DEFAULTS, ...raw.settings };
+  if (Array.isArray(raw.weeks)) S.weeks = new Map(raw.weeks);
+  if (Array.isArray(raw.recipes)) S.recipes = cleanRecipes(raw.recipes);
+  if (raw.ingredients && typeof raw.ingredients === 'object') S.ing = { ...raw.ingredients };
+}
+function saveFailed(e) {
+  if (e && e.code === 'invalid_argument') {
+    S.readOnly = true; S.sig.plan = S.sig.list = S.sig.setup = '';
+    notify('This copy is view only. Ticks still work here, but nothing is saved for anyone else. Ask the owner for edit access.', true);
+  } else if (e && e.code === 'quota_exceeded') {
+    notify('The page is out of storage. Delete old weeks and try again.', true);
+  } else {
+    notify('That was not saved. Check the connection and try again.', true);
+  }
+  render();
+}
+// A change shows here at once. The saved copy then confirms it, or the change is taken back.
+async function writeWeek(id, data) {
+  if (S.readOnly) return false;
+  const prev = S.weeks.get(id);
+  S.weeks.set(id, data);
+  if (S.local || !S.db) { persistLocal(); render(); return true; }
+  try { await S.db.doc('weeks/' + id).set(data); return true; }
+  catch (e) { if (prev) S.weeks.set(id, prev); else S.weeks.delete(id); saveFailed(e); return false; }
+}
+async function patchWeek(id, patch) {
+  const w = S.weeks.get(id);
+  if (!w || S.readOnly) return false;
+  S.weeks.set(id, { ...w, ...patch, checked: patch.checked ? { ...(w.checked || {}), ...patch.checked } : w.checked });
+  if (S.local || !S.db) { persistLocal(); render(); return true; }
+  try { await S.db.doc('weeks/' + id).update(patch); return true; }
+  catch (e) { S.weeks.set(id, w); saveFailed(e); return false; }
+}
+async function writeSettings(data) {
+  if (S.readOnly) return false;
+  const prev = S.settings;
+  S.settings = { ...data };
+  if (S.local || !S.db) { persistLocal(); render(); return true; }
+  try { await S.db.doc('planner/settings').set(data); return true; }
+  catch (e) { S.settings = prev; saveFailed(e); return false; }
+}
+const ingOf = (name) => str(S.ing[norm(name)], 300);
+async function writeRecipes(list, ing) {
+  if (S.readOnly) return false;
+  const prev = S.recipes, prevIng = S.ing, src = ing || S.ing;
+  S.recipes = cleanRecipes(list);
+  S.ing = {};
+  S.recipes.forEach((r) => { const t = str(src[norm(r)], 300); if (t) S.ing[norm(r)] = t; });
+  if (S.local || !S.db) { persistLocal(); render(); return true; }
+  try { await S.db.doc('planner/recipes').set({ names: S.recipes, ingredients: S.recipes.map((r) => ({ name: r, text: ingOf(r) })) }); return true; }
+  catch (e) { S.recipes = prev; S.ing = prevIng; S.sig.recipes = ''; saveFailed(e); return false; }
+}
+// Ticks are gathered for a moment, then written as one change to the week.
+function tick(itemId, on) {
+  const id = S.weekId;
+  const mine = { ...(S.ticks.get(id) || {}), [itemId]: on };
+  S.ticks.set(id, mine);
+  syncList();
+  clearTimeout(tickTimer);
+  tickTimer = setTimeout(flushTicks, 400);
+}
+let flushing = false;
+async function flushTicks() {
+  if (flushing) { tickTimer = setTimeout(flushTicks, 300); return; }
+  for (const [id, mine] of [...S.ticks]) {
+    if (!Object.keys(mine).length) { S.ticks.delete(id); continue; }
+    const w = S.weeks.get(id);
+    if (!w) continue;
+    if (S.readOnly && S.db) continue;   // view only: the ticks stay here, over whatever the saved list says
+    if (S.local || !S.db) {
+      S.weeks.set(id, { ...w, checked: { ...(w.checked || {}), ...mine } }); S.ticks.delete(id); persistLocal(); continue;
+    }
+    flushing = true;
+    try {
+      await S.db.doc('weeks/' + id).update({ checked: mine });
+      const now = S.ticks.get(id) || {};
+      for (const k of Object.keys(mine)) if (now[k] === mine[k]) delete now[k];
+      if (Object.keys(now).length) S.ticks.set(id, now); else S.ticks.delete(id);
+    } catch (e) { saveFailed(e); }
+    flushing = false;
+  }
+}
+
+// ---------------------------------------------------------------- the grocery list, built from recipe ingredients
+function householdLine(s) {
+  const parts = [str(s.store, 40), Number(s.budget) > 0 ? usd0(s.budget) + ' a week' : ''].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Pick dinners from the family recipes, then shop from one list.';
+}
+// Ingredients are compared word by word without plural endings, so "Onions" and "onion" are one item.
+const oneWord = (x) => (x.length > 3 && /ies$/.test(x) ? x.slice(0, -3) + 'y' : x.length > 3 && /oes$/.test(x) ? x.slice(0, -2) : x.length > 2 && /[^su]s$/.test(x) ? x.slice(0, -1) : x);
+const ingKey = (s) => norm(s).split(' ').filter(Boolean).map(oneWord).join(' ');
+// What an "Always at home" entry also covers.
+const AT_HOME_TOO = {
+  'common spice': ['cumin', 'thyme', 'oregano', 'basil', 'paprika', 'smoked paprika', 'chili powder', 'garlic powder', 'onion powder', 'cinnamon', 'nutmeg', 'italian seasoning', 'bay leaves', 'red pepper flakes', 'black pepper', 'cayenne', 'rosemary', 'dried parsley', 'ground ginger'],
+  'cooking oil': ['vegetable oil', 'canola oil'],
+  pepper: ['black pepper', 'ground black pepper'],
+  salt: ['kosher salt', 'sea salt'],
+  sugar: ['granulated sugar', 'white sugar'],
+  flour: ['all-purpose flour'],
+  rice: ['white rice', 'long-grain rice', 'long-grain white rice'],
+};
+function homeKeys() {
+  const keys = new Set();
+  String(S.settings.staples || '').split(/[,;\n]/).map((t) => ingKey(t)).filter(Boolean).forEach((k) => {
+    keys.add(k);
+    (AT_HOME_TOO[k] || []).forEach((x) => keys.add(ingKey(x)));
+  });
+  return keys;
+}
+// First match wins, so the specific rules (broth before chicken, lettuce before butter) come first.
+const SECTION_RULES = [
+  ['Frozen', /^frozen\b/],
+  ['Produce', /\blettuce\b/],
+  ['Pantry', /\b(broth|stock|sauce|seasoning|paste|salsa|gochujang|mayonnaise|mayo|ketchup|mustard|vinegar|honey|syrup|sugar|cornstarch|powder|club soda|breadcrumbs|bread crumbs|panko|chips|crackers|taco shells|oil|seeds|garam masala|cumin|thyme|oregano|paprika|cinnamon|nutmeg|bay leaves|black pepper|flakes|dried|ground ginger|peanut butter|jelly|jam|coconut milk)\b/],
+  ['Bakery', /\btortillas?\b/],
+  ['Pantry', /\b(beans|rice|pasta|rigatoni|fettuccine|ditalini|spaghetti|penne|macaroni|noodles|grits|oats|flour|quinoa|lentils|couscous|cereal)\b|\b(diced|crushed|canned|stewed) tomatoes\b/],
+  ['Dairy and eggs', /\b(butter|milk|cream|cheese|cheddar|parmesan|mozzarella|yogurt|eggs?|pie crust|biscuits)\b/],
+  ['Meat and seafood', /\b(chicken|beef|pork|steak|roast|sausage|chorizo|bacon|pepperoni|ham|turkey|shrimp|cod|fish|salmon|tilapia|tuna|scallops|lamb|cutlets|meatballs|brisket|ribs)\b/],
+  ['Bakery', /\b(bread|rolls|buns|muffins|naan|ciabatta|bagels?|pita|croissants?|baguette)\b/],
+  ['Produce', /\b(onions?|garlic|ginger|carrots?|celery|potatoes?|tomato(es)?|lemons?|limes?|scallions?|peppers?|broccoli|spinach|kale|asparagus|zucchini|cucumbers?|cilantro|parsley|basil|avocados?|mushrooms?|corn|apples?|bananas?|berries|grapes|squash|cabbage|jalapenos?|herbs|slaw)\b/],
+];
+const sectionOf = (name) => { const n = String(name).toLowerCase(); const hit = SECTION_RULES.find(([, re]) => re.test(n)); return hit ? hit[0] : 'Other'; };
+const isNightOff = (d) => !planned(d) || d.tag === 'holiday' || d.tag === 'leftovers' || ['leftovers', 'eating out'].includes(norm(d.name));
+// One line per ingredient across the week's dinners, minus what is always at home. Items added by hand and ticks stay.
+async function buildList(id) {
+  const w = S.weeks.get(id);
+  if (!w || S.readOnly) return false;
+  const home = homeKeys(), byKey = new Map(), skipped = new Map(), missing = [];
+  (w.dinners || []).forEach((d) => {
+    if (isNightOff(d)) return;
+    const text = ingOf(d.name);
+    if (!text) { missing.push(DAY_LONG[d.day] + ' (' + d.name + ')'); return; }
+    text.split(/[,;\n]/).map((t) => str(t, 80)).filter(Boolean).forEach((t) => {
+      const key = ingKey(t);
+      if (!key) return;
+      if (home.has(key)) { skipped.set(key, t.toLowerCase()); return; }
+      const got = byKey.get(key);
+      if (got) { if (!got.days.includes(d.day)) got.days.push(d.day); }
+      else byKey.set(key, { name: t.charAt(0).toUpperCase() + t.slice(1), days: [d.day], section: sectionOf(t) });
+    });
+  });
+  const oldChecked = checkedOf(id);
+  const was = new Set((w.items || []).filter((it) => oldChecked[it.id]).map((it) => ingKey(it.name)));
+  const items = [...byKey.values()]
+    .sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || a.name.localeCompare(b.name))
+    .map((x, i) => ({ id: 'p' + i, name: x.name, qty: '', section: x.section, price: 0, for: x.days.join(', ') }));
+  const manual = (w.items || []).filter((it) => String(it.id).startsWith('m'));
+  const checked = {};
+  items.forEach((it) => { if (was.has(ingKey(it.name))) checked[it.id] = true; });
+  manual.forEach((it) => { if (oldChecked[it.id]) checked[it.id] = true; });
+  const notes = [];
+  if (missing.length) notes.push('No ingredients are saved for ' + missing.join(', ') + '. Add what ' + (missing.length === 1 ? 'it needs' : 'they need') + ' below, or add ingredients on the Recipes tab.');
+  if (skipped.size) notes.push('Left off as always at home: ' + [...skipped.values()].join(', ') + '.');
+  S.ticks.delete(id);
+  return writeWeek(id, { ...w, items: [...items, ...manual], checked, notes, listStale: false });
+}
+
+// ---------------------------------------------------------------- sending a week to another phone
+// Each phone keeps its own copy. A week travels as a link: the plan, the list, the ticks and the recipes it uses,
+// packed after the # so it stays in the address and is never sent to the web server.
+const toB64 = (bytes) => { let t = ''; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const fromB64 = (t) => { const b = atob(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (t.length % 4)) % 4)); const out = new Uint8Array(b.length); for (let i = 0; i < b.length; i += 1) out[i] = b.charCodeAt(i); return out; };
+const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function pack(text) {
+  const raw = new TextEncoder().encode(text);
+  if (typeof CompressionStream === 'function') { try { return 'z' + toB64(await through(raw, new CompressionStream('deflate-raw'))); } catch (e) { /* send it unpacked */ } }
+  return 'j' + toB64(raw);
+}
+async function unpack(code) {
+  const bytes = fromB64(code.slice(1));
+  const raw = code[0] === 'z' ? await through(bytes, new DecompressionStream('deflate-raw')) : code[0] === 'j' ? bytes : null;
+  if (!raw) throw new Error('unknown link');
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+const linkFor = (code) => location.origin + location.pathname + '#import=' + code;
+function sharePayload() {
+  const w = week();
+  if (!w) return '';
+  const used = new Set((w.dinners || []).map((d) => norm(d.name)));
+  return JSON.stringify({ v: 1, week: { ...w, checked: checkedOf(S.weekId) }, recipes: S.recipes.filter((r) => used.has(norm(r))).map((r) => [r, ingOf(r)]) });
+}
+// The link is made before the tap, because phones open the share sheet only straight from a tap.
+const shareCache = { text: '', url: '', pending: '' };
+function warmShare() {
+  const text = sharePayload();
+  if (!text || text === shareCache.text || text === shareCache.pending) return;
+  shareCache.pending = text;
+  pack(text).then((code) => { if (shareCache.pending === text) { shareCache.text = text; shareCache.url = linkFor(code); shareCache.pending = ''; } },
+    () => { shareCache.pending = ''; });
+}
+function copyLink(url) {
+  const show = () => { S.shareUrl = url; S.sig.plan = S.sig.list = ''; render(); };
+  if (!navigator.clipboard || !navigator.clipboard.writeText) { show(); return; }
+  navigator.clipboard.writeText(url).then(() => notify('Link copied. Send it to the other phone and open it there.'), show);
+}
+function sendLink(url) {
+  if (navigator.share) {
+    navigator.share({ title: 'Meals, week of ' + weekLabel(S.weekId), url }).catch((e) => { if (!e || e.name !== 'AbortError') copyLink(url); });
+    return;
+  }
+  copyLink(url);
+}
+function shareWeek() {
+  const text = sharePayload();
+  if (!text) return;
+  if (text === shareCache.text && shareCache.url) { sendLink(shareCache.url); return; }
+  pack(text).then((code) => sendLink(linkFor(code)), () => notify('The link could not be made on this phone.', true));
+}
+const shareBox = () => h('label', { class: 'field' }, 'Copy this link and send it to the other phone',
+  h('textarea', { class: 'copybox', readonly: true, text: S.shareUrl, onfocus: (ev) => ev.target.select() }));
+async function importFromHash() {
+  const m = /^#import=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(null, '', location.pathname + location.search + '#plan'); } catch (e) { /* the address keeps the link */ }
+  let id = '', clean = null, data = null;
+  try {
+    data = await unpack(m[1]);
+    id = str(data && data.week && data.week.weekOf, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(id)) clean = cleanWeek(id, data.week);
+  } catch (e) { clean = null; }
+  if (!clean) { setView('plan'); notify('That link could not be read. Ask for a new one.', true); return; }
+  const had = S.weeks.has(id);
+  S.weeks.set(id, clean);
+  S.ticks.delete(id);
+  const names = [...S.recipes], ing = { ...S.ing };
+  (Array.isArray(data.recipes) ? data.recipes : []).forEach((x) => {
+    const name = str(Array.isArray(x) ? x[0] : '', 80), text = str(Array.isArray(x) ? x[1] : '', 300);
+    if (!name) return;
+    if (!names.some((r) => norm(r) === norm(name))) names.push(name);
+    if (text && !ing[norm(name)]) ing[norm(name)] = text;
+  });
+  S.recipes = cleanRecipes(names);
+  S.ing = {};
+  S.recipes.forEach((r) => { if (ing[norm(r)]) S.ing[norm(r)] = ing[norm(r)]; });
+  persistLocal();
+  S.weekId = id; S.picked = true; S.picking = null; S.editing = null; S.shareUrl = null;
+  setView('plan');
+  notify((had ? 'Replaced the week of ' : 'Added the week of ') + weekLabel(id) + ' from the link.');
+}
+
+// ---------------------------------------------------------------- views
+const VIEWS = ['plan', 'list', 'recipes', 'setup'];
+function setView(name) {
+  S.view = VIEWS.includes(name) ? name : 'plan';
+  for (const v of VIEWS) {
+    $('view-' + v).hidden = v !== S.view;
+    if (v === S.view) $('tab-' + v).setAttribute('aria-current', 'page'); else $('tab-' + v).removeAttribute('aria-current');
+  }
+  S.sig.plan = S.sig.list = '';
+  render();
+}
+document.addEventListener('focusout', () => { if (S.deferred) { S.deferred = false; setTimeout(render, 0); } });
+function goWeek(step) { S.weekId = iso(addDays(fromIso(S.weekId), 7 * step)); S.picked = true; S.editing = null; S.picking = null; S.copyText = null; S.shareUrl = null; render(); }
+function weekBar() {
+  return h('div', { class: 'weekbar' },
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Earlier week', onclick: () => goWeek(-1) }, '‹'),
+    h('h2', { text: 'Week of ' + weekLabel(S.weekId) }),
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Later week', onclick: () => goWeek(1) }, '›'));
+}
+function budgetCard(w, items) {
+  const total = itemsTotal(items), budget = Number(S.settings.budget) || 0, over = budget > 0 && total > budget;
+  const spent = w && typeof w.receiptTotal === 'number' ? w.receiptTotal : null;
+  if (!total && !budget && spent === null) return null;
+  const card = h('div', { class: 'card budget' });
+  if (total > 0) {
+    card.append(h('div', { class: 'budget-line' },
+      h('span', {}, h('span', { class: 'big' + (over ? ' over' : ''), text: usd0(total) }), h('span', { class: 'muted', text: budget ? ' estimated of ' + usd0(budget) : ' estimated' })),
+      budget ? h('span', { class: 'small ' + (over ? 'over' : 'muted'), text: over ? usd0(total - budget) + ' over the weekly budget' : usd0(budget - total) + ' left for anything not on the list' }) : null));
+    if (budget) {
+      const meter = h('div', { class: 'meter' + (over ? ' over' : ''), role: 'img', 'aria-label': 'List estimate against the weekly budget' }, h('i', {}));
+      meter.firstChild.style.width = Math.min(100, (100 * total) / budget) + '%';
+      card.append(meter);
+    }
+    card.append(h('p', { class: 'small muted', style: 'margin:0', text: 'Prices are estimates, not shelf prices.' }));
+  } else if (budget) {
+    card.append(h('div', { class: 'budget-line' },
+      h('span', {}, h('span', { class: 'big', text: usd0(budget) }), h('span', { class: 'muted', text: ' weekly budget' })),
+      h('span', { class: 'small muted', text: 'No prices on this list.' })));
+  }
+  if (spent !== null) card.append(h('p', { class: 'small', style: 'margin:0', text: 'Receipt total entered: ' + usd(spent) + (budget ? ', budget ' + usd0(budget) : '') }));
+  return card;
+}
+function emptyWeek() {
+  const text = S.load === 'loading' ? 'Loading.' : 'No plan for this week yet.';
+  const kids = [h('p', { class: 'muted', style: 'margin:0', text })];
+  if (S.load === 'ready' && canEdit()) {
+    const blank = () => writeWeek(S.weekId, { weekOf: S.weekId, dinners: DAYS.map((day) => ({ day, name: 'Not planned', note: '', minutes: 0, tag: '' })), extras: [], prep: [], notes: [],
+      items: [], checked: {}, receiptTotal: null, listStale: false, source: 'hand', createdAt: new Date().toISOString() }).then(render);
+    kids.push(h('div', { class: 'acts' },
+      S.recipes.length ? h('button', { class: 'btn', type: 'button', onclick: startPick }, 'Choose meals from my recipes') : null,
+      h('button', { class: 'btn' + (S.recipes.length ? ' ghost' : ''), type: 'button', onclick: blank }, 'Start a blank week')));
+  }
+  return h('div', { class: 'card grid' }, kids);
+}
+function dayCard(d, i, w, busyDay) {
+  const date = addDays(fromIso(S.weekId), i);
+  const left = h('div', { class: 'dow' }, d.day, h('small', { text: fmtShort.format(date) }));
+  const right = h('div', {});
+  if (S.editing === i && w) {
+    const input = h('input', { type: 'text', id: 'edit-dinner', value: d.name, maxlength: 80, 'aria-label': DAY_LONG[d.day] + ' dinner' });
+    const save = async () => {
+      const name = str(input.value, 80);
+      if (!name) return;
+      const dinners = w.dinners.map((x, j) => (j === i ? { ...x, name, note: '', minutes: 0, tag: 'your pick' } : x));
+      S.editing = null; blurActive();
+      if (await patchWeek(S.weekId, { dinners, listStale: true })) await buildList(S.weekId);
+      render();
+    };
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); save(); } });
+    right.append(h('div', { class: 'edit-row' }, input,
+      h('button', { class: 'btn slim', type: 'button', onclick: save }, 'Save'),
+      h('button', { class: 'btn ghost slim', type: 'button', onclick: () => { S.editing = null; render(); } }, 'Cancel')));
+    if (S.recipes.length) right.append(h('div', { class: 'chips' }, [...S.recipes].sort((x, y) => x.localeCompare(y)).map((r) =>
+      h('button', { class: 'btn ghost slim', type: 'button', onclick: () => { input.value = r; save(); } }, r))));
+    setTimeout(() => { const el = $('edit-dinner'); if (el && document.activeElement !== el) el.focus(); }, 0);
+  } else {
+    right.append(h('div', { class: 'dname', text: busyDay ? 'Finding another dinner' : d.name }));
+    const note = d.note || ingOf(d.name);
+    if (note && !busyDay) right.append(h('div', { class: 'dnote', text: note }));
+    const meta = h('div', { class: 'dmeta' });
+    if (d.tag && !busyDay) meta.append(h('span', { class: 'tag', text: d.tag }));
+    if (d.minutes > 0 && !busyDay) meta.append(h('span', { text: d.minutes + ' min hands-on' }));
+    if (meta.childNodes.length) right.append(meta);
+    if (w && !S.busy && canEdit()) {
+      right.append(h('div', { class: 'dacts' },
+        h('button', { class: 'btn ghost slim', type: 'button', onclick: () => { S.editing = i; render(); } }, 'Change')));
+    }
+  }
+  return h('div', { class: 'card day' + (d.name ? '' : ' empty') }, left, right);
+}
+// Planning by hand: one recipe menu per night, then one grocery list from the ingredients of those recipes.
+const sortedRecipes = () => [...S.recipes].sort((x, y) => x.localeCompare(y));
+const planned = (d) => !!d && !!d.name && d.name !== 'Not planned';
+function startPick() {
+  const w = week();
+  S.picking = { choice: Object.fromEntries(DAYS.map((day, i) => [day, w && w.dinners && planned(w.dinners[i]) ? 'keep' : 'left'])) };
+  S.editing = null; render(); window.scrollTo(0, 0);
+}
+function syncPick() {
+  const p = S.picking;
+  if (!p) return;
+  const n = DAYS.filter((day) => p.choice[day].startsWith('r:')).length;
+  const line = $('pick-line'); if (line) line.textContent = n + (n === 1 ? ' recipe picked' : ' recipes picked');
+}
+async function usePicked() {
+  const p = S.picking;
+  if (!p || S.busy) return;
+  const id = S.weekId, before = S.weeks.get(id) || null;
+  if (before && !DAYS.some((day) => p.choice[day] !== 'keep')) { S.picking = null; if (await buildList(id)) notify('Grocery list rebuilt from the plan.'); render(); return; }
+  const dinners = DAYS.map((day, i) => {
+    const c = p.choice[day];
+    if (c === 'keep' && before && before.dinners && before.dinners[i]) return before.dinners[i];
+    if (c === 'out') return { day, name: 'Eating out', note: 'Nothing to buy for this night.', minutes: 0, tag: '' };
+    if (c.startsWith('r:') && str(c.slice(2), 80)) return { day, name: str(c.slice(2), 80), note: '', minutes: 0, tag: 'your pick' };
+    return { day, name: 'Leftovers', note: '', minutes: 0, tag: 'leftovers' };
+  });
+  const next = before ? { ...before, dinners, prep: [], listStale: true }
+    : { weekOf: id, dinners, extras: [], prep: [], notes: [], items: [], checked: {}, receiptTotal: null, listStale: true, source: 'hand', createdAt: new Date().toISOString() };
+  S.picking = null;
+  const saved = await writeWeek(id, next);
+  if (saved && await buildList(id)) notify('Meals saved and the grocery list built. It is on the List tab.');
+  render();
+}
+function pickCard() {
+  const p = S.picking, w = week(), list = sortedRecipes();
+  const rows = DAYS.map((day, i) => {
+    const cur = w && w.dinners ? w.dinners[i] : null;
+    const sel = h('select', { id: 'pick-' + day },
+      planned(cur) ? h('option', { value: 'keep', text: 'Keep: ' + cur.name }) : null,
+      h('option', { value: 'left', text: 'Leftovers' }),
+      h('option', { value: 'out', text: 'Eating out' }),
+      h('optgroup', { label: 'My recipes' }, list.map((r) => h('option', { value: 'r:' + r, text: r }))));
+    sel.value = p.choice[day];
+    if (sel.value !== p.choice[day]) { p.choice[day] = 'left'; sel.value = 'left'; }
+    sel.addEventListener('change', () => { p.choice[day] = sel.value; syncPick(); });
+    return h('label', { class: 'field', for: 'pick-' + day }, DAY_LONG[day] + ', ' + fmtShort.format(addDays(fromIso(S.weekId), i)), sel);
+  });
+  return h('div', { class: 'grid' },
+    h('div', { class: 'sect-head' }, h('h3', { text: 'Choose dinners for this week' }), h('span', { class: 'small muted', id: 'pick-line' })),
+    h('div', { class: 'card grid' }, rows),
+    h('p', { class: 'small muted', style: 'margin:0', text: 'The grocery list is built from the ingredients of these recipes on the Recipes tab, leaving out what is always at home.' }),
+    h('div', { class: 'acts' }, h('button', { class: 'btn', id: 'pick-go', type: 'button', onclick: usePicked }, 'Save and build the grocery list'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => { S.picking = null; render(); } }, 'Cancel')));
+}
+function busyProgress(b) {
+  return !b.started ? 'Thinking. This can take up to a minute.' : (b.kind === 'plan' ? b.got.dinners.length + ' of 7 dinners, ' : '') + b.got.items.length + ' items so far.';
+}
+function busyStatus() {
+  const b = S.busy;
+  const what = b.kind === 'plan' ? 'Claude is planning the week' : b.kind === 'swap' ? 'Claude is swapping ' + DAY_LONG[DAYS[b.dayIndex]] : 'Claude is rebuilding the list';
+  return h('div', { class: 'card grid' },
+    h('div', { class: 'status' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), h('strong', { text: what })),
+    h('p', { class: 'muted small busy-progress', style: 'margin:0', text: busyProgress(b) }),
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => b.ctl.abort() }, 'Stop')));
+}
+function planBody(dinners, extras, prep, w, b) {
+  const out = [h('div', { class: 'days' }, dinners.map((d, i) => dayCard(d, i, w, !!b && b.kind === 'swap' && b.dayIndex === i)))];
+  if (extras.length) out.push(h('div', { class: 'card' }, h('h3', { text: 'Breakfasts, lunches and snacks' }), h('ul', { class: 'plain' }, extras.map((t) => h('li', { text: t })))));
+  if (prep.length) out.push(h('div', { class: 'card' }, h('h3', { text: 'Prep that saves time' }), h('ul', { class: 'plain' }, prep.map((t) => h('li', { text: t })))));
+  return out;
+}
+const draftDinners = (b) => DAYS.map((day) => b.got.dinners.find((d) => d.day === day) || { day, name: '', note: '', minutes: 0, tag: '' });
+function renderStream() {
+  const b = S.busy;
+  if (!b) return;
+  document.querySelectorAll('.busy-progress').forEach((p) => { p.textContent = busyProgress(b); });
+  const box = $('plan-stream');
+  if (box && b.kind === 'plan' && b.id === S.weekId && S.view === 'plan') box.replaceChildren(...planBody(draftDinners(b), b.got.extras, b.got.prep, null, b));
+}
+function planSignature(w, b) {
+  return JSON.stringify([S.weekId, w ? [w.dinners, w.extras, w.prep, w.listStale, w.source, w.createdAt, w.receiptTotal, itemsTotal(w.items)] : null,
+    S.load, S.readOnly, S.editing, !!S.picking, S.recipes.length, S.ing, b ? [b.kind, b.dayIndex] : null, !!S.busy, S.settings.budget, S.settings.store, S.shareUrl,
+    [...S.weeks].filter(([id]) => id !== S.weekId).map(([id, x]) => [id, itemsTotal(x.items), x.receiptTotal])]);
+}
+function renderPlan() {
+  const root = $('view-plan'), w = week(), b = S.busy && S.busy.id === S.weekId ? S.busy : null;
+  if (S.editing !== null && typingIn(root)) { S.deferred = true; return; }
+  const sig = planSignature(w, b);
+  if (sig === S.sig.plan && root.childNodes.length) return;
+  S.sig.plan = sig;
+  if (S.picking && !S.busy && canEdit()) { root.replaceChildren(weekBar(), pickCard()); syncPick(); return; }
+  const kids = [weekBar()];
+  if (b) kids.push(busyStatus());
+  const planning = b && b.kind === 'plan';
+  if (!w && !planning) { kids.push(emptyWeek()); }
+  else {
+    if (!planning) {
+      const money = budgetCard(w, w.items);
+      if (money) kids.push(money);
+      if (S.recipes.length && !S.busy && canEdit()) kids.push(h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: startPick }, 'Choose meals from my recipes')));
+      if (w.listStale) {
+        kids.push(h('div', { class: 'card grid' },
+          h('p', { style: 'margin:0', text: 'A dinner changed, so the list no longer matches the plan.' }),
+          !S.busy && canEdit() ? h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: async () => { if (await buildList(S.weekId)) notify('List rebuilt from the plan.'); render(); } }, 'Rebuild the list')) : null));
+      }
+    }
+    kids.push(h('div', { class: 'view', id: 'plan-stream' }, planning ? planBody(draftDinners(b), b.got.extras, b.got.prep, null, b) : planBody(w.dinners, w.extras || [], w.prep || [], w, b)));
+    if (!planning) {
+      const acts = h('div', { class: 'acts' });
+      acts.append(h('a', { class: 'btn', href: '#list', style: 'text-decoration:none;display:inline-flex;align-items:center' }, 'Open the list'));
+      acts.append(h('button', { class: 'btn ghost', type: 'button', onclick: shareWeek }, 'Send this week'));
+      kids.push(acts);
+      if (S.shareUrl) kids.push(shareBox());
+      const made = w.createdAt ? fmtShort.format(new Date(w.createdAt)) : '';
+      kids.push(h('p', { class: 'small muted', style: 'margin:0', text: (w.source === 'starter' ? 'Starter plan written by Claude' : w.source === 'hand' ? 'Started by hand' : 'Planned with Claude') + (made ? ' on ' + made : '') + '.' }));
+    }
+  }
+  const others = [...S.weeks].filter(([id]) => id !== S.weekId).sort((x, y) => (x[0] < y[0] ? 1 : -1)).slice(0, 8);
+  if (others.length) {
+    kids.push(h('div', { class: 'card' }, h('h3', { text: 'Other weeks' }), h('ul', { class: 'hist' }, others.map(([id, x]) => h('li', {},
+      h('button', { type: 'button', onclick: () => { S.weekId = id; S.picked = true; render(); window.scrollTo(0, 0); } }, 'Week of ' + weekLabel(id)),
+      h('span', { class: 'small muted', text: (itemsTotal(x.items) ? usd0(itemsTotal(x.items)) + ' estimated' : x.items.length + (x.items.length === 1 ? ' item' : ' items')) + (x.receiptTotal !== null && x.receiptTotal !== undefined ? ', ' + usd(x.receiptTotal) + ' spent' : '') }))))));
+  }
+  root.replaceChildren(...kids);
+}
+function listSignature(w) {
+  return S.weekId + '|' + (w ? w.items.map((it) => it.id + ':' + it.name + ':' + it.qty + ':' + it.price + ':' + it.section).join(';') + '|' + (w.notes || []).join(';') + '|' + w.receiptTotal + '|' + w.listStale : 'none')
+    + '|' + S.load + '|' + S.settings.budget + '|' + S.settings.store + '|' + S.readOnly + '|' + (S.copyText ? 'copy' : '') + '|' + (S.busy ? S.busy.kind + S.busy.id : '') + '|' + (S.shareUrl ? 'share' : '');
+}
+function syncList() {
+  const w = week();
+  if (!w) return;
+  const checked = checkedOf(S.weekId);
+  let done = 0, doneCost = 0;
+  w.items.forEach((it) => {
+    const on = !!checked[it.id];
+    if (on) { done += 1; doneCost += Number(it.price) || 0; }
+    const row = document.querySelector('[data-item="' + it.id + '"]');
+    if (row) { row.classList.toggle('done', on); const box = row.querySelector('input'); if (box && box.checked !== on) box.checked = on; }
+  });
+  const line = $('cart-line');
+  if (line) line.textContent = done + ' of ' + w.items.length + ' in the cart' + (itemsTotal(w.items) ? ', ' + usd0(doneCost) + ' of ' + usd0(itemsTotal(w.items)) : '');
+  $('tab-list-count').textContent = w.items.length ? done + '/' + w.items.length : '';
+  warmShare();
+}
+function copyTextFor(w) {
+  const checked = checkedOf(S.weekId), out = ['Groceries, week of ' + weekLabel(S.weekId)];
+  SECTIONS.forEach((sec) => {
+    const rows = w.items.filter((it) => it.section === sec && !checked[it.id]);
+    if (rows.length) { out.push('', sec); rows.forEach((it) => out.push('- ' + it.name + (it.qty ? ' (' + it.qty + ')' : ''))); }
+  });
+  return out.join('\n');
+}
+function renderList() {
+  const root = $('view-list'), w = week(), b = S.busy && S.busy.id === S.weekId ? S.busy : null;
+  const sig = listSignature(w);
+  if (sig === S.sig.list && root.childNodes.length) { syncList(); return; }
+  if (root.childNodes.length && typingIn(root)) { syncList(); S.deferred = true; return; }
+  S.sig.list = sig;
+  const kids = [weekBar()];
+  if (b) kids.push(busyStatus());
+  if (!w) { kids.push(emptyWeek()); $('tab-list-count').textContent = ''; root.replaceChildren(...kids); return; }
+  const money = budgetCard(w, w.items);
+  if (money) kids.push(money);
+  if (w.listStale) kids.push(h('p', { class: 'notice', text: 'A dinner changed on the Plan tab, so this list may not match. Rebuild it there.' }));
+  kids.push(h('div', { class: 'acts' },
+    h('strong', { id: 'cart-line', style: 'flex:1 1 100%' }),
+    h('button', { class: 'btn ghost slim', type: 'button', onclick: async () => {
+      const text = copyTextFor(w);
+      try { await navigator.clipboard.writeText(text); S.copyText = null; notify('List copied. Ticked items are left out.'); }
+      catch (e) { S.copyText = text; S.sig.list = ''; render(); }
+    } }, 'Copy what is left'),
+    h('button', { class: 'btn ghost slim', type: 'button', onclick: async () => {
+      if (!canEdit()) { S.ticks.set(S.weekId, Object.fromEntries(w.items.map((it) => [it.id, false]))); syncList(); return; }
+      S.ticks.delete(S.weekId); await patchWeek(S.weekId, { checked: Object.fromEntries(w.items.map((it) => [it.id, false])) }); render();
+    } }, 'Clear ticks'),
+    h('button', { class: 'btn ghost slim', type: 'button', onclick: shareWeek }, 'Send this week')));
+  if (S.shareUrl) kids.push(shareBox());
+  if (!canEdit()) kids.push(h('p', { class: 'notice', text: 'View only. Ticks work on this device and are not saved for anyone else.' }));
+  if (S.copyText) kids.push(h('label', { class: 'field' }, 'Copy from here', h('textarea', { class: 'copybox', id: 'copy-box', readonly: true, text: S.copyText })));
+  SECTIONS.forEach((sec) => {
+    const rows = w.items.filter((it) => it.section === sec);
+    if (!rows.length) return;
+    kids.push(h('div', { class: 'sect' },
+      h('div', { class: 'sect-head' }, h('h3', { text: sec }), h('span', { class: 'small muted', text: itemsTotal(rows) ? usd(itemsTotal(rows)) : String(rows.length) })),
+      rows.map((it) => {
+        const box = h('input', { type: 'checkbox', id: 'tick-' + it.id });
+        box.addEventListener('change', () => tick(it.id, box.checked));
+        const row2 = h('div', { class: 'row2' }, it.qty ? h('span', { text: it.qty }) : null, it.for ? h('span', { text: 'for ' + it.for }) : null);
+        if (String(it.id).startsWith('m') && canEdit()) {
+          row2.append(h('button', { class: 'linkbtn', type: 'button', onclick: async (ev) => { ev.preventDefault(); await patchWeek(S.weekId, { items: w.items.filter((x) => x.id !== it.id) }); render(); } }, 'Remove'));
+        }
+        return h('label', { class: 'item', 'data-item': it.id, for: 'tick-' + it.id }, box,
+          h('div', {}, h('div', { class: 'row1' }, h('span', { class: 'iname', text: it.name }), it.price ? h('span', { class: 'dots', 'aria-hidden': 'true' }) : null, it.price ? h('span', { class: 'price', text: usd(it.price) }) : null), row2));
+      })));
+  });
+  if (itemsTotal(w.items)) kids.push(h('div', { class: 'total-row' }, h('span', { text: 'Estimated total' }), h('span', { class: 'dots', 'aria-hidden': 'true' }), h('span', { class: 'price', text: usd(itemsTotal(w.items)) })));
+  if ((w.notes || []).length) kids.push(h('div', { class: 'card' }, h('h3', { text: 'Notes for the shopper' }), h('ul', { class: 'plain' }, w.notes.map((t) => h('li', { text: t })))));
+  // add an item by hand
+  const name = h('input', { type: 'text', id: 'add-name', placeholder: 'Add an item', maxlength: 80, 'aria-label': 'Item to add' });
+  const section = h('select', { id: 'add-section', 'aria-label': 'Section' }, SECTIONS.map((s) => h('option', { value: s, text: s })));
+  section.value = 'Other';
+  const price = h('input', { type: 'number', id: 'add-price', placeholder: 'Price', min: 0, step: '0.01', inputmode: 'decimal', 'aria-label': 'Estimated price' });
+  const add = async (ev) => {
+    ev.preventDefault();
+    const n = str(name.value, 80);
+    if (!n) { name.focus(); return; }
+    const item = { id: 'm' + Date.now().toString(36), name: n, qty: '', section: section.value, price: Math.round(clampNum(price.value, 0, 500, 0) * 100) / 100, for: '' };
+    blurActive();
+    await patchWeek(S.weekId, { items: [...w.items, item] });
+    S.sig.list = ''; render();
+    setTimeout(() => { const again = $('add-name'); if (again) again.focus(); }, 0);
+  };
+  if (canEdit()) kids.push(h('form', { class: 'card grid', id: 'add-form', onsubmit: add },
+    h('h3', { text: 'Something else to buy' }), h('div', { class: 'addrow' }, name, h('button', { class: 'btn', type: 'submit' }, 'Add')), h('div', { class: 'addrow2' }, section, price)));
+  // receipt total
+  const receipt = h('input', { type: 'number', id: 'receipt-total', min: 0, step: '0.01', inputmode: 'decimal', placeholder: '0.00', value: w.receiptTotal !== null && w.receiptTotal !== undefined ? w.receiptTotal : null });
+  if (canEdit()) kids.push(h('form', { class: 'card grid', id: 'receipt-form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const v = receipt.value === '' ? null : Math.round(clampNum(receipt.value, 0, 100000, 0) * 100) / 100;
+    blurActive();
+    if (await patchWeek(S.weekId, { receiptTotal: v })) notify(v === null ? 'Receipt total cleared.' : 'Receipt total saved.');
+    S.sig.list = ''; render();
+  } }, h('label', { class: 'field', for: 'receipt-total' }, 'Receipt total after the trip', h('span', { class: 'hint', text: 'Saved with the week, so spending can be compared from week to week.' })),
+    h('div', { class: 'addrow' }, receipt, h('button', { class: 'btn ghost', type: 'submit' }, 'Save'))));
+  root.replaceChildren(...kids);
+  syncList();
+  if (S.copyText) { const box = $('copy-box'); if (box) { box.focus(); box.select(); } }
+}
+function renderSetup() {
+  const root = $('view-setup');
+  const sig = JSON.stringify(S.settings) + S.readOnly;
+  if (root.childNodes.length && (sig === S.sig.setup || typingIn(root))) return;   // never rebuild a form in use
+  S.sig.setup = sig;
+  const s = S.settings;
+  const form = h('form', { class: 'grid', id: 'setup-form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const b = $('set-budget').value;
+    const next = { ...S.settings, store: str($('set-store').value, 40), budget: b === '' ? 0 : Math.round(clampNum(b, 0, 5000, 0)), staples: str($('set-staples').value, 600) };
+    blurActive();
+    if (await writeSettings(next)) {
+      const w = week();
+      if (w && w.source === 'hand' && w.dinners.some((d) => !isNightOff(d)) && await buildList(S.weekId)) notify('Setup saved on this phone, and the list for this week was rebuilt to match.');
+      else notify('Setup saved on this phone. The next list uses it.');
+    }
+    S.sig.setup = ''; render();
+  } },
+    h('div', { class: 'two' },
+      h('label', { class: 'field', for: 'set-store' }, 'Main store', h('input', { type: 'text', id: 'set-store', value: s.store, maxlength: 40, placeholder: 'Optional' })),
+      h('label', { class: 'field', for: 'set-budget' }, 'Weekly grocery budget, dollars',
+        h('input', { type: 'number', id: 'set-budget', value: Number(s.budget) > 0 ? s.budget : null, min: 0, max: 5000, step: 1, inputmode: 'numeric', placeholder: 'Optional' }))),
+    h('label', { class: 'field', for: 'set-staples' }, 'Always at home', h('textarea', { id: 'set-staples', maxlength: 600, text: s.staples }),
+      h('span', { class: 'hint', text: 'Separate with commas. These are left off every grocery list. "Common spices" covers cumin, thyme, oregano, paprika and the like.' })),
+    h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'submit' }, 'Save setup')));
+  const how = h('div', { class: 'card' }, h('h3', { text: 'How this page works' }), h('ul', { class: 'plain' },
+    h('li', { text: 'Choose meals from my recipes sets each night from the Recipes tab, then builds one grocery list from the ingredients of those recipes, leaving out what is always at home.' }),
+    h('li', { text: 'Change types in a different dinner, and the list is rebuilt to match.' }),
+    h('li', { text: 'Everything is saved on this phone only. Send this week makes a link that puts the week, its list and its ticks on another phone.' })));
+  root.replaceChildren(form, how);
+}
+function renderRecipes() {
+  const root = $('view-recipes');
+  const sig = JSON.stringify([S.recipes, S.ing, S.editRecipe]) + S.readOnly + S.load;
+  if (root.childNodes.length && sig === S.sig.recipes) return;
+  if (root.childNodes.length && typingIn(root)) { S.deferred = true; return; }
+  S.sig.recipes = sig;
+  const sorted = sortedRecipes();
+  const row = (r) => {
+    if (S.editRecipe === r && canEdit()) {
+      const ta = h('textarea', { id: 'recipe-ing', maxlength: 300, 'aria-label': 'Ingredients for ' + r, placeholder: 'Ingredients, separated by commas', text: ingOf(r) });
+      const save = async () => {
+        const ing = { ...S.ing }, t = str(ta.value, 300);
+        if (t) ing[norm(r)] = t; else delete ing[norm(r)];
+        S.editRecipe = null; blurActive();
+        await writeRecipes(S.recipes, ing);
+        render();
+      };
+      return h('div', { class: 'recipe' }, h('div', {}, h('div', { class: 'iname', text: r }), ta,
+        h('div', { class: 'edit-row' }, h('button', { class: 'btn slim', type: 'button', onclick: save }, 'Save'),
+          h('button', { class: 'btn ghost slim', type: 'button', onclick: () => { S.editRecipe = null; blurActive(); render(); } }, 'Cancel'))));
+    }
+    return h('div', { class: 'recipe' },
+      h('div', {}, h('div', { class: 'iname', text: r }), h('div', { class: 'row2', text: ingOf(r) || 'No ingredients yet' })),
+      canEdit() ? h('div', { class: 'racts' },
+        h('button', { class: 'linkbtn calm', type: 'button', 'aria-label': 'Edit ingredients for ' + r, onclick: () => { blurActive(); S.editRecipe = r; render(); } }, 'Edit'),
+        h('button', { class: 'linkbtn', type: 'button', 'aria-label': 'Remove ' + r, onclick: async () => { blurActive(); await writeRecipes(S.recipes.filter((x) => x !== r)); render(); } }, 'Remove')) : null);
+  };
+  const kids = [h('div', { class: 'sect' },
+    h('div', { class: 'sect-head' }, h('h3', { text: 'Family recipes' }), h('span', { class: 'small muted', text: String(sorted.length) })),
+    sorted.length ? sorted.map(row)
+      : h('p', { class: 'muted', style: 'margin:10px 0 0', text: S.load === 'ready' ? 'No recipes yet.' : 'Loading the saved recipes.' }))];
+  if (canEdit()) {
+    const name = h('input', { type: 'text', id: 'recipe-name', placeholder: 'Recipe name', maxlength: 80, 'aria-label': 'Recipe to add' });
+    const ingNew = h('input', { type: 'text', id: 'recipe-ing-new', placeholder: 'Ingredients, separated by commas (optional)', maxlength: 300, 'aria-label': 'Ingredients for the new recipe' });
+    const add = async (ev) => {
+      ev.preventDefault();
+      const n = str(name.value, 80), t = str(ingNew.value, 300);
+      if (!n) { name.focus(); return; }
+      if (S.recipes.some((r) => norm(r) === norm(n))) { notify('That recipe is already on the list.'); return; }
+      blurActive();
+      await writeRecipes([...S.recipes, n], t ? { ...S.ing, [norm(n)]: t } : null);
+      render();
+      setTimeout(() => { const again = $('recipe-name'); if (again) again.focus(); }, 0);
+    };
+    kids.push(h('form', { class: 'card grid', id: 'recipe-form', onsubmit: add },
+      h('h3', { text: 'Another recipe' }), name, ingNew, h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'submit' }, 'Add'))));
+  }
+  kids.push(h('p', { class: 'small muted', style: 'margin:0', text: 'On the Plan tab, Choose meals from my recipes puts these on the nights you pick. The grocery list is built from the ingredients shown here, minus what is always at home.' }));
+  root.replaceChildren(...kids);
+}
+function render() {
+  $('household-line').textContent = householdLine(S.settings);
+  if (S.view === 'plan') renderPlan();
+  else if (S.view === 'list') renderList();
+  else if (S.view === 'recipes') renderRecipes();
+  else renderSetup();
+  if (S.view !== 'list') { const w = week(); if (w) { const c = checkedOf(S.weekId); const done = w.items.filter((it) => c[it.id]).length; $('tab-list-count').textContent = w.items.length ? done + '/' + w.items.length : ''; } else $('tab-list-count').textContent = ''; }
+  warmShare();
+}
+
+// ---------------------------------------------------------------- start
+function pickWeek() {
+  if (S.picked) return;
+  const now = iso(mondayOf(new Date())), next = iso(addDays(mondayOf(new Date()), 7)), late = (new Date().getDay() + 6) % 7 >= 3;
+  S.weekId = S.weeks.has(now) ? now : S.weeks.has(next) || late ? next : now;
+}
+function cleanWeek(id, raw) {
+  const w = raw && typeof raw === 'object' ? raw : {};
+  return { weekOf: id, dinners: Array.isArray(w.dinners) ? w.dinners.map((x) => ({ day: DAYS.includes(x.day) ? x.day : 'Mon', name: str(x.name, 80), note: str(x.note, 140), minutes: Math.round(clampNum(x.minutes, 0, 480, 0)), tag: str(x.tag, 20) })) : [],
+    extras: Array.isArray(w.extras) ? w.extras.map((t) => str(t, 240)) : [], prep: Array.isArray(w.prep) ? w.prep.map((t) => str(t, 240)) : [],
+    notes: Array.isArray(w.notes) ? w.notes.map((t) => str(t, 240)) : [],
+    items: Array.isArray(w.items) ? w.items.map((x, i) => ({ id: str(x.id, 24) || 'p' + i, name: str(x.name, 80), qty: str(x.qty, 30), section: SECTIONS.includes(x.section) ? x.section : 'Other', price: clampNum(x.price, 0, 500, 0), for: str(x.for, 40) })) : [],
+    checked: w.checked && typeof w.checked === 'object' ? w.checked : {}, receiptTotal: typeof w.receiptTotal === 'number' ? w.receiptTotal : null,
+    listStale: !!w.listStale, source: str(w.source, 12), createdAt: str(w.createdAt, 30) };
+}
+function startLocal() { S.local = true; S.readOnly = false; loadLocal(); S.load = 'ready'; S.sig.plan = S.sig.list = S.sig.setup = ''; pickWeek(); render(); }
+function start() {
+  startLocal();
+  importFromHash();
+}
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#import=')) importFromHash(); else setView(location.hash.slice(1)); });
+setView(location.hash.startsWith('#import=') ? 'plan' : location.hash.slice(1));
+start();
+})();
+</script>
+</body>
+</html>
